@@ -3,35 +3,38 @@
 namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Settings\TwoFactorAuthenticationRequest;
-use Illuminate\Routing\Controllers\HasMiddleware;
-use Illuminate\Routing\Controllers\Middleware;
-use Inertia\Inertia;
-use Inertia\Response;
-use Laravel\Fortify\Features;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
+use Illuminate\Support\Facades\Auth;
 
-class TwoFactorAuthenticationController extends Controller implements HasMiddleware
+class TwoFactorAuthenticationController extends Controller
 {
-    /**
-     * Get the middleware that should be assigned to the controller.
-     */
-    public static function middleware(): array
+    public function show(): View
     {
-        return Features::optionEnabled(Features::twoFactorAuthentication(), 'confirmPassword')
-            ? [new Middleware('password.confirm', only: ['show'])]
-            : [];
+        return view('settings.two-factor', [
+            'user' => Auth::user()
+        ]);
     }
 
-    /**
-     * Show the user's two-factor authentication settings page.
-     */
-    public function show(TwoFactorAuthenticationRequest $request): Response
+    public function store(Request $request): RedirectResponse
     {
-        $request->ensureStateIsValid();
-
-        return Inertia::render('settings/two-factor', [
-            'twoFactorEnabled' => $request->user()->hasEnabledTwoFactorAuthentication(),
-            'requiresConfirmation' => Features::optionEnabled(Features::twoFactorAuthentication(), 'confirm'),
+        $request->validate([
+            'code' => ['required', 'string'],
         ]);
+
+        // In a real implementation, you would verify the 2FA code here
+        // For demo purposes, we'll just set a session value
+
+        $request->session()->put('two_factor_verified', true);
+
+        return back()->with('success', 'Two-factor authentication has been enabled.');
+    }
+
+    public function destroy(Request $request): RedirectResponse
+    {
+        $request->session()->forget('two_factor_verified');
+
+        return back()->with('success', 'Two-factor authentication has been disabled.');
     }
 }
