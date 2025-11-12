@@ -2,34 +2,28 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Actions\UpdateServiceRequestStatus;
 use App\Http\Controllers\Controller;
 use App\Models\ServiceRequest;
+use App\Actions\UpdateServiceRequestStatus;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Inertia\Inertia;
-use Inertia\Response;
+use Illuminate\View\View;
 
 class ServiceRequestController extends Controller
 {
-    public function index(): Response
+    public function index(): View
     {
-        $serviceRequests = ServiceRequest::with(['user', 'service.category', 'service.department'])
+        $serviceRequests = ServiceRequest::with(['user', 'service.department'])
             ->latest()
             ->paginate(15);
 
-        return Inertia::render('Admin/ServiceRequests/Index', [
-            'serviceRequests' => $serviceRequests,
-        ]);
+        return view('admin.service-requests.index', compact('serviceRequests'));
     }
 
-    public function show(ServiceRequest $serviceRequest): Response
+    public function show(ServiceRequest $serviceRequest): View
     {
-        $serviceRequest->load(['user', 'service.category', 'service.department']);
-
-        return Inertia::render('Admin/ServiceRequests/Show', [
-            'serviceRequest' => $serviceRequest,
-        ]);
+        $serviceRequest->load(['user', 'service.department']);
+        return view('admin.service-requests.show', compact('serviceRequest'));
     }
 
     public function update(
@@ -37,19 +31,18 @@ class ServiceRequestController extends Controller
         ServiceRequest $serviceRequest, 
         UpdateServiceRequestStatus $updateStatus
     ): RedirectResponse {
+        $validated = $request->validate([
+            'status' => ['required', 'in:pending,under_review,approved,rejected,completed'],
+            'admin_notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
         $updatedRequest = $updateStatus->run(
             serviceRequest: $serviceRequest,
-            status: $request->status,
-            adminNotes: $request->admin_notes
+            status: $validated['status'],
+            adminNotes: $validated['admin_notes']
         );
 
-        return redirect()->back()
+        return redirect()->route('admin.service-requests.show', $serviceRequest)
             ->with('success', 'Service request status updated successfully');
-    }
-
-    public function create(Service $service): View
-    {
-        $service->load(['category', 'department']);
-        return view('service-requests.create', compact('service'));
     }
 }

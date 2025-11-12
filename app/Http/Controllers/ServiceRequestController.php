@@ -2,11 +2,11 @@
 
 namespace App\Http\Controllers;
 
-use App\Actions\CreateServiceRequest;
 use App\Models\Service;
 use App\Models\ServiceRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class ServiceRequestController extends Controller
@@ -28,14 +28,27 @@ class ServiceRequestController extends Controller
         return view('service-requests.create', compact('service'));
     }
 
-    public function store(Request $request, Service $service, CreateServiceRequest $createServiceRequest): RedirectResponse
+    public function store(Request $request, Service $service): RedirectResponse
     {
-        $serviceRequest = $createServiceRequest->run(
-            user: $request->user(),
-            service: $service,
-            formData: $request->form_data,
-            details: $request->details
-        );
+        $validated = $request->validate([
+            'details' => 'nullable|string|max:1000',
+            'form_data' => 'required|array',
+            'form_data.full_name' => 'required|string|max:255',
+            'form_data.email' => 'required|email',
+            'form_data.phone' => 'required|string|max:20',
+            'form_data.address' => 'required|string|max:500',
+            'form_data.purpose' => 'nullable|string|max:1000',
+        ]);
+
+        // Create service request
+        $serviceRequest = ServiceRequest::create([
+            'user_id' => auth()->id(),
+            'service_id' => $service->id,
+            'details' => $validated['details'] ?? null,
+            'form_data' => $validated['form_data'],
+            'status' => 'pending',
+            'submitted_at' => now(),
+        ]);
 
         return redirect()->route('service-requests.show', $serviceRequest)
             ->with('success', 'Service request submitted successfully. Tracking number: ' . $serviceRequest->tracking_number);
@@ -43,7 +56,10 @@ class ServiceRequestController extends Controller
 
     public function show(ServiceRequest $serviceRequest): View
     {
-        $this->authorize('view', $serviceRequest);
+        // Authorization - users can only view their own requests
+        if ($serviceRequest->user_id !== auth()->id()) {
+            abort(403, 'Unauthorized action.');
+        }
 
         $serviceRequest->load(['service.category', 'service.department']);
 
